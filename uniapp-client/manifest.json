@@ -1,0 +1,16 @@
+{
+  "name": "丝路幻境数藏",
+  "appid": "__UNI__SILKROADNFTV42",
+  "description": "V4.2 真3D模型展台 + 图鉴勋章 + WebSocket实时推送",
+  "versionName": "4.2.0",
+  "versionCode": "420",
+  "transformPx": false,
+  "app-plus": { "usingComponents": true, "nvueStyleCompiler": "uni-app", "compilerVersion": 3 },
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": { "urlCheck": false, "es6": true, "postcss": true, "minified": true },
+    "usingComponents": true
+  },
+  "h5": { "title": "丝路幻境 V4.2 · 3D数字藏品与图鉴生态", "router": { "mode": "hash" } },
+  "vueVersion": "3"
+}

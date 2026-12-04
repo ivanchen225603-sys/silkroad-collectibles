@@ -1,0 +1,28 @@
+{
+  "pages": [
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "丝路幻境 · 限量发售" } },
+    { "path": "pages/assets/assets", "style": { "navigationBarTitleText": "3D数字藏品馆" } },
+    { "path": "pages/album/album", "style": { "navigationBarTitleText": "创世图鉴与勋章" } },
+    { "path": "pages/synthesis/synthesis", "style": { "navigationBarTitleText": "链上原子合成工坊" } },
+    { "path": "pages/explorer/explorer", "style": { "navigationBarTitleText": "联盟链存证账本" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "丝路幻境",
+    "navigationBarBackgroundColor": "#070913",
+    "backgroundColor": "#070913"
+  },
+  "tabBar": {
+    "color": "#64748b",
+    "selectedColor": "#fbbf24",
+    "backgroundColor": "#0b0f1e",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "发售" },
+      { "pagePath": "pages/assets/assets", "text": "藏品馆" },
+      { "pagePath": "pages/album/album", "text": "图鉴勋章" },
+      { "pagePath": "pages/synthesis/synthesis", "text": "合成" },
+      { "pagePath": "pages/explorer/explorer", "text": "账本" }
+    ]
+  }
+}

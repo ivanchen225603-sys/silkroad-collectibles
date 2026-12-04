@@ -1,0 +1,78 @@
+x-backend: &backend
+  build: ./backend
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  environment:
+    NODE_ENV: production
+    PORT: 3000
+    DATABASE_URL: postgres://silkroad:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/silkroad
+    REDIS_URL: redis://redis:6379
+    REDIS_NAMESPACE: ${REDIS_NAMESPACE:-silkroad-v46}
+    MASTER_SECRET: ${MASTER_SECRET:?Set MASTER_SECRET}
+    SESSION_SECRET: ${SESSION_SECRET:-}
+    ADMIN_API_KEY: ${ADMIN_API_KEY:?Set ADMIN_API_KEY}
+    CORS_ORIGIN: ${CORS_ORIGIN:-}
+    STRICT_CORS: ${STRICT_CORS:-0}
+    TRUST_PROXY: ${TRUST_PROXY:-1}
+    WS_DISABLE_QUERY_TOKEN: ${WS_DISABLE_QUERY_TOKEN:-1}
+    LOG_FORMAT: ${LOG_FORMAT:-json}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+    TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+    TWILIO_VERIFY_SERVICE_SID: ${TWILIO_VERIFY_SERVICE_SID:-}
+    WECHAT_PAY_APP_ID: ${WECHAT_PAY_APP_ID:-}
+    WECHAT_PAY_MCH_ID: ${WECHAT_PAY_MCH_ID:-}
+    WECHAT_PAY_MCH_SERIAL: ${WECHAT_PAY_MCH_SERIAL:-}
+    WECHAT_PAY_PRIVATE_KEY: ${WECHAT_PAY_PRIVATE_KEY:-}
+    WECHAT_PAY_PUBLIC_KEY_ID: ${WECHAT_PAY_PUBLIC_KEY_ID:-}
+    WECHAT_PAY_PUBLIC_KEY: ${WECHAT_PAY_PUBLIC_KEY:-}
+    WECHAT_PAY_API_V3_KEY: ${WECHAT_PAY_API_V3_KEY:-}
+    WECHAT_PAY_NOTIFY_URL: ${WECHAT_PAY_NOTIFY_URL:-}
+    CONTRACT_ADDRESS: ${CONTRACT_ADDRESS:-}
+    RPC_URLS: ${RPC_URLS:-}
+    PLATFORM_PRIVATE_KEY: ${PLATFORM_PRIVATE_KEY:-}
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+  stop_grace_period: 15s
+  restart: unless-stopped
+
+services:
+  backend-a:
+    <<: *backend
+    ports: ["127.0.0.1:3000:3000"]
+  backend-b:
+    <<: *backend
+    ports: ["127.0.0.1:3001:3000"]
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: silkroad
+      POSTGRES_USER: silkroad
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "silkroad", "-d", "silkroad"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    restart: unless-stopped
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

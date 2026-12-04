@@ -1,0 +1,31 @@
+{
+  "name": "nft-collectible-v4-backend",
+  "version": "4.6.0",
+  "description": "丝路幻境 V4.6 (安全限流、可观测性运维台与动态目录)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/v4_e2e_suite.test.js tests/contract.test.js tests/commerce.test.js",
+    "test:distributed": "node --test tests/distributed.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "ethers": "^6.13.2",
+    "express": "^4.19.2",
+    "pg": "8.23.1",
+    "qrcode": "1.5.4",
+    "redis": "6.3.1",
+    "ws": "^8.23.1"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.0.2",
+    "ganache": "7.9.2",
+    "solc": "0.8.24"
+  }
+}

@@ -1,0 +1,15 @@
+* text=auto
+
+# Preserve the exact bytes checked by mobile-runtime.lock.json on every platform.
+silkroad-prototype/scripts/check-mobile-runtime.mjs -text
+silkroad-prototype/scripts/prepare-sites-build.mjs -text
+silkroad-prototype/scripts/update-mobile-runtime-lock.mjs -text
+silkroad-prototype/vite.config.ts -text
+silkroad-prototype/src/App.tsx -text
+silkroad-prototype/src/main.tsx -text
+silkroad-prototype/src/styles.css -text
+silkroad-prototype/src/mobile/** -text
+silkroad-prototype/public/assets/iphone/** -text
+silkroad-prototype/public/assets/android/** -text
+silkroad-prototype/public/assets/status/** -text
+silkroad-prototype/worker/index.js -text

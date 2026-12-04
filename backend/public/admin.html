@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>丝路幻境 V4.6 · Admin 生产运维与生态监控台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6">
+<div id="app" class="max-w-5xl mx-auto">
+  <div class="flex justify-between items-center border-b border-slate-800 pb-4 mb-6">
+    <div>
+      <h1 class="text-2xl font-bold bg-gradient-to-r from-amber-300 to-purple-400 bg-clip-text text-transparent">🚀 丝路幻境 V4.6 · 生产运维、异常对账与动态目录台</h1>
+      <p class="text-xs text-slate-400 mt-1">实时监控 WebSocket、动态上新 SPU、PAYMENT_REVIEW 人工对账与安全审计日志</p>
+    </div>
+  </div>
+  <form @submit.prevent="loadData" class="flex flex-wrap items-center gap-3 mb-6">
+    <label for="admin-key" class="text-sm">运营密钥</label>
+    <input id="admin-key" type="password" v-model.trim="adminKey" autocomplete="off" required
+      class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2" />
+    <button class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">验证并刷新统计</button>
+    <p v-if="msg" role="status" class="text-sm text-amber-400">{{ msg }}</p>
+  </form>
+
+  <template v-if="verified">
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
+    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+      <div class="text-xs text-slate-400">累计成交通道订单</div>
+      <div class="text-xl font-bold mt-1">{{ stats.totalOrders || 0 }} 笔</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+      <div class="text-xs text-slate-400">累计发行 GMV</div>
+      <div class="text-xl font-bold mt-1 text-amber-400">¥ {{ Number(stats.gmv || 0).toFixed(2) }}</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+      <div class="text-xs text-slate-400">黑洞销毁通缩数</div>
+      <div class="text-xl font-bold mt-1 text-rose-400">{{ stats.burnedCount || 0 }} 枚</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+      <div class="text-xs text-slate-400">已解锁 SBT 勋章</div>
+      <div class="text-xl font-bold mt-1 text-purple-400">{{ stats.sbtCount || 0 }} 人</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+      <div class="text-xs text-slate-400">WS 实时在线长连接</div>
+      <div class="text-xl font-bold mt-1 text-emerald-400">{{ stats.wsOnline || 0 }} 端</div>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-6">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+    <h2 class="text-lg font-bold mb-4">🎲 盲盒奖池万分比概率配置器</h2>
+    <div class="space-y-3">
+      <div v-for="cfg in pools" :key="cfg.id" class="flex items-center justify-between bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+        <span class="font-bold text-sm">[{{ cfg.reward_rarity }}] {{ cfg.reward_title }}</span>
+        <div class="flex items-center space-x-2">
+          <input type="number" v-model.number="cfg.probability_bp" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-right font-mono text-sm" />
+          <span class="text-xs text-slate-400 w-20">({{ (cfg.probability_bp / 100).toFixed(1) }}%)</span>
+        </div>
+      </div>
+    </div>
+    <div class="mt-5 flex items-center justify-between">
+      <span class="text-xs font-bold" :class="totalBp === 10000 ? 'text-emerald-400' : 'text-rose-400'">
+        总概率：{{ (totalBp / 100).toFixed(2) }}% (需等于 100%)
+      </span>
+      <button @click="saveConfig" :disabled="saving || totalBp !== 10000 || !adminKey" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black text-xs font-bold disabled:opacity-50">{{ saving ? '保存中...' : '保存并下发' }}</button>
+    </div>
+    <p v-if="msg" class="mt-3 text-xs text-amber-400">{{ msg }}</p>
+  </div>
+
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6" v-if="selectedSpu">
+    <h2 class="text-lg font-bold mb-4">📢 发售与补货</h2>
+    <div class="space-y-4">
+      <div>
+        <label for="catalog-spu" class="block text-xs text-slate-400 mb-1.5">目录藏品</label>
+        <select id="catalog-spu" v-model.number="selectedSpuId" @change="syncHeldDraft"
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm">
+          <option v-for="spu in spus" :key="spu.id" :value="spu.id">[{{ spu.rarity }}] {{ spu.title }}</option>
+        </select>
+      </div>
+      <div class="flex items-center justify-between bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs">
+        <span>当前状态：<strong :class="selectedSpu.release_state === 'PREVIEW' ? 'text-amber-300' : 'text-emerald-400'">{{ selectedSpu.release_state === 'PREVIEW' ? '发售预告' : '已发布' }}</strong></span>
+        <span class="text-slate-300 font-mono">可用 {{ selectedSpu.available_stock }} · 预留 {{ selectedSpu.held_stock }}</span>
+      </div>
+      <button @click="toggleRelease" :disabled="saving"
+        class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold disabled:opacity-50">
+        {{ selectedSpu.release_state === 'PREVIEW' ? '正式发布上新' : '设为发售预告' }}
+      </button>
+      <div class="pt-2 border-t border-slate-800 space-y-2">
+        <label for="held-stock" class="block text-xs text-slate-400">预留库存（可分配总量：{{ selectedSpu.available_stock + selectedSpu.held_stock }}）</label>
+        <div class="flex items-center gap-2">
+          <input id="held-stock" type="number" min="0" :max="selectedSpu.available_stock + selectedSpu.held_stock"
+            v-model.number="heldDraft" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono" />
+          <button @click="saveHeldStock" :disabled="saving || !validHeld"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold disabled:opacity-50">保存预留</button>
+        </div>
+        <p class="text-[11px] text-slate-400">减少预留库存会立即释放为可用库存，已关注用户将收到补货提醒。</p>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-6 mt-6">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-lg font-bold mb-4">🎁 藏品权益核销</h2>
+      <div class="space-y-3">
+        <label for="benefit-code" class="block text-xs text-slate-400">输入用户展示的核销码（例如 SRB-XXXXXXXX）</label>
+        <div class="flex items-center gap-2">
+          <input id="benefit-code" type="text" v-model.trim="claimCodeInput" placeholder="SRB-..."
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono uppercase" />
+          <button @click="redeemBenefit" :disabled="saving || !claimCodeInput"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold disabled:opacity-50">确认核销</button>
+        </div>
+        <div v-if="lastRedeemed" class="bg-slate-950 border border-emerald-800/60 rounded-xl p-3 text-xs space-y-1">
+          <div class="text-emerald-300 font-bold">已核销：《{{ lastRedeemed.spuTitle }}》#{{ String(lastRedeemed.serialNo).padStart(4, '0') }}</div>
+          <div class="text-slate-400">权益：{{ lastRedeemed.benefitTitle }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-lg font-bold mb-4">🎫 口令空投管理</h2>
+      <div class="space-y-2 mb-4 max-h-48 overflow-y-auto">
+        <div v-for="c in campaigns" :key="c.id" class="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs">
+          <div>
+            <div class="font-bold text-amber-300 font-mono">{{ c.code }} <span class="text-slate-200 font-sans">· {{ c.title }}</span></div>
+            <div class="text-slate-400 mt-0.5">{{ c.spuTitle }} · 已领 {{ c.claimedCount }} / {{ c.maxClaims }}</div>
+          </div>
+          <button @click="toggleCampaign(c.id)" :disabled="saving"
+            class="px-3 py-1.5 rounded-lg border text-[11px] font-bold"
+            :class="c.active ? 'bg-emerald-950 border-emerald-700 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-400'">
+            {{ c.active ? '进行中' : '已暂停' }}
+          </button>
+        </div>
+      </div>
+      <div class="pt-3 border-t border-slate-800 grid grid-cols-2 gap-2 text-xs">
+        <input type="text" v-model.trim="newCampaign.code" placeholder="口令 (如 SILK2026)"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 font-mono uppercase" />
+        <input type="text" v-model.trim="newCampaign.title" placeholder="活动名称"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2" />
+        <select v-model.number="newCampaign.spuId" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
+          <option v-for="spu in spus" :key="spu.id" :value="spu.id">{{ spu.title }}</option>
+        </select>
+        <input type="number" min="1" v-model.number="newCampaign.maxClaims" placeholder="发放总量"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 font-mono" />
+        <button @click="createCampaign" :disabled="saving || !newCampaign.code || !newCampaign.title"
+          class="col-span-2 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold disabled:opacity-50">创建口令空投</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-6 mt-6">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-lg font-bold mb-4">✨ 动态新增发售藏品 (SPU)</h2>
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <input type="text" v-model.trim="newSpu.title" placeholder="藏品标题 (2-40字)"
+          class="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input type="text" v-model.trim="newSpu.series" placeholder="系列名称"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <select v-model="newSpu.rarity" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+          <option value="N">N</option>
+          <option value="SR">SR</option>
+          <option value="SSR">SSR</option>
+          <option value="UR">UR</option>
+          <option value="BOX">BOX 盲盒</option>
+        </select>
+        <input type="number" step="0.01" min="0" v-model.number="newSpu.price" placeholder="价格 (元)"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono" />
+        <input type="number" min="1" v-model.number="newSpu.totalSupply" placeholder="发行总量"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono" />
+        <select v-model="newSpu.releaseState" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+          <option value="LIVE">LIVE 立即开售</option>
+          <option value="PREVIEW">PREVIEW 预告</option>
+        </select>
+        <input type="text" v-model.trim="newSpu.empowerment" placeholder="藏品权益描述"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <button @click="createSpu" :disabled="saving || newSpu.title.length < 2"
+          class="col-span-2 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold disabled:opacity-50">创建并写入目录</button>
+      </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">🛠️ 运维队列与异常对账</h2>
+        <button @click="reloadOps" :disabled="saving" class="text-xs text-indigo-400 hover:text-indigo-300">刷新状态</button>
+      </div>
+      <div v-if="opsSummary" class="grid grid-cols-3 gap-2 text-xs mb-4">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">待支付 / 铸造</div>
+          <div class="font-bold mt-1">{{ opsSummary.awaitingPayment }} / {{ opsSummary.queuedForMint }}</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">待核对订单</div>
+          <div class="font-bold mt-1" :class="opsSummary.paymentReview ? 'text-rose-400' : 'text-emerald-400'">{{ opsSummary.paymentReview }}</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">存储 · 内存</div>
+          <div class="font-bold mt-1">{{ opsSummary.storage }} · {{ opsSummary.memoryRssMb }}MB</div>
+        </div>
+      </div>
+      <div v-if="reviewOrders.length" class="space-y-2 max-h-48 overflow-y-auto">
+        <div v-for="ro in reviewOrders" :key="ro.orderNo" class="bg-slate-950 border border-rose-900/60 rounded-xl p-3 text-xs space-y-2">
+          <div class="flex justify-between">
+            <span class="font-mono text-amber-300">{{ ro.orderNo }}</span>
+            <span class="text-slate-400">{{ ro.spuTitle }} · ¥{{ Number(ro.amount).toFixed(2) }}</span>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" v-model.trim="txInputs[ro.orderNo]" placeholder="第三方支付单号"
+              class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono" />
+            <button @click="resolveReview(ro.orderNo, 'MARK_VERIFIED')" :disabled="saving"
+              class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 font-bold">补录核对</button>
+            <button @click="resolveReview(ro.orderNo, 'RELEASE_STOCK')" :disabled="saving"
+              class="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 font-bold">释放库存</button>
+          </div>
+        </div>
+      </div>
+      <p v-else class="text-xs text-slate-400">暂无需要人工核对的 PAYMENT_REVIEW 订单。</p>
+    </div>
+  </div>
+
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 mt-6">
+    <h2 class="text-lg font-bold mb-3">🛡️ 安全审计日志</h2>
+    <div v-if="auditLogs.length" class="space-y-1.5 max-h-56 overflow-y-auto text-xs">
+      <div v-for="log in auditLogs" :key="log.id" class="flex items-center justify-between gap-3 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800">
+        <div>
+          <span class="font-mono text-amber-300 mr-2">{{ log.eventType }}</span>
+          <span class="text-slate-300">{{ log.detail }}</span>
+        </div>
+        <span class="text-slate-500 font-mono shrink-0">{{ new Date(log.createdAt).toLocaleString() }}</span>
+      </div>
+    </div>
+    <p v-else class="text-xs text-slate-400">暂无安全审计日志。</p>
+  </div>
+  </template>
+</div>
+
+<script>
+const { createApp, ref, computed } = Vue;
+createApp({
+  setup() {
+    const adminKey = ref('');
+    const verified = ref(false);
+    const stats = ref({});
+    const pools = ref([]);
+    const spus = ref([]);
+    const selectedSpuId = ref(1);
+    const heldDraft = ref(0);
+    const campaigns = ref([]);
+    const claimCodeInput = ref('');
+    const lastRedeemed = ref(null);
+    const newCampaign = ref({ code: '', title: '', spuId: 4, maxClaims: 50 });
+    const newSpu = ref({ title: '', series: '丝路幻境第二季', rarity: 'SR', price: 68, totalSupply: 100, releaseState: 'LIVE', empowerment: '' });
+    const opsSummary = ref(null);
+    const reviewOrders = ref([]);
+    const auditLogs = ref([]);
+    const txInputs = ref({});
+    const saving = ref(false);
+    const msg = ref('');
+    const totalBp = computed(() => pools.value.reduce((s, i) => s + Number(i.probability_bp || 0), 0));
+    const selectedSpu = computed(() => spus.value.find(s => s.id === selectedSpuId.value) || null);
+    const validHeld = computed(() => {
+      if (!selectedSpu.value) return false;
+      const v = heldDraft.value;
+      return Number.isSafeInteger(v) && v >= 0 && v <= selectedSpu.value.available_stock + selectedSpu.value.held_stock;
+    });
+
+    const syncHeldDraft = () => {
+      if (selectedSpu.value) heldDraft.value = selectedSpu.value.held_stock;
+    };
+
+    const reloadOps = async () => {
+      const [ops, audit] = await Promise.all([
+        fetch('/api/v1/admin/ops', { headers: { 'X-Admin-Key': adminKey.value } }).then(r => r.json()),
+        fetch('/api/v1/admin/audit-logs?limit=25', { headers: { 'X-Admin-Key': adminKey.value } }).then(r => r.json())
+      ]);
+      if (ops.code === 200) {
+        opsSummary.value = ops.data.summary;
+        reviewOrders.value = ops.data.reviewOrders;
+      }
+      if (audit.code === 200) auditLogs.value = audit.data.logs;
+    };
+
+    const reloadCatalog = async () => {
+      const [p, c] = await Promise.all([
+        fetch('/api/v1/spus').then(r => r.json()),
+        fetch('/api/v1/admin/campaigns', { headers: { 'X-Admin-Key': adminKey.value } }).then(r => r.json())
+      ]);
+      if (p.code !== 200) throw new Error(p.msg || '目录加载失败');
+      pools.value = p.data.pools;
+      spus.value = p.data.spus;
+      if (c.code === 200) campaigns.value = c.data.campaigns;
+      if (!selectedSpu.value && spus.value.length) selectedSpuId.value = spus.value[0].id;
+      syncHeldDraft();
+    };
+
+    const loadData = async () => {
+      verified.value = false;
+      msg.value = '';
+      try {
+        const s = await fetch('/api/v1/admin/stats', { headers: { 'X-Admin-Key': adminKey.value } }).then(r => r.json());
+        if (s.code !== 200) { msg.value = s.msg; return; }
+        stats.value = s.data;
+        await Promise.all([reloadCatalog(), reloadOps()]);
+        verified.value = true;
+      } catch (err) { msg.value = err?.message || '无法连接运营接口，请稍后重试。'; }
+    };
+
+    const saveConfig = async () => {
+      if (saving.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch('/api/v1/admin/pool-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify({ configs: pools.value.map(({ id, probability_bp }) => ({ id, probability_bp })) })
+        }).then(r => r.json());
+        msg.value = res.msg || (res.code === 200 ? '保存成功' : '保存失败');
+        if (res.code === 200) await reloadCatalog();
+      } catch {
+        msg.value = '保存奖池配置失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const updateCatalog = async (body) => {
+      if (saving.value || !selectedSpu.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch(`/api/v1/admin/catalog/${selectedSpu.value.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify(body)
+        }).then(r => r.json());
+        if (res.code === 200) {
+          await reloadCatalog();
+          msg.value = body.action === 'PUBLISH' ? '已发布上新' : body.action === 'PREVIEW' ? '已设为发售预告' : '预留库存已更新';
+        } else {
+          msg.value = res.msg || '操作失败';
+        }
+      } catch {
+        msg.value = '目录更新失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const toggleRelease = () => {
+      if (!selectedSpu.value) return;
+      return updateCatalog({ action: selectedSpu.value.release_state === 'PREVIEW' ? 'PUBLISH' : 'PREVIEW' });
+    };
+
+    const saveHeldStock = () => {
+      if (!validHeld.value) return;
+      return updateCatalog({ action: 'SET_HELD', heldStock: heldDraft.value });
+    };
+
+    const redeemBenefit = async () => {
+      if (saving.value || !claimCodeInput.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch('/api/v1/admin/benefits/redeem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify({ claimCode: claimCodeInput.value })
+        }).then(r => r.json());
+        if (res.code === 200) {
+          lastRedeemed.value = res.data.benefit;
+          claimCodeInput.value = '';
+          msg.value = '权益核销成功';
+        } else {
+          msg.value = res.msg || '核销失败';
+        }
+      } catch {
+        msg.value = '核销请求未完成，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const createCampaign = async () => {
+      if (saving.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch('/api/v1/admin/campaigns', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify(newCampaign.value)
+        }).then(r => r.json());
+        if (res.code === 201) {
+          newCampaign.value = { code: '', title: '', spuId: 4, maxClaims: 50 };
+          await reloadCatalog();
+          msg.value = '空投口令已创建';
+        } else {
+          msg.value = res.msg || '创建失败';
+        }
+      } catch {
+        msg.value = '创建空投活动失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const toggleCampaign = async (id) => {
+      if (saving.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch(`/api/v1/admin/campaigns/${id}/toggle`, {
+          method: 'POST',
+          headers: { 'X-Admin-Key': adminKey.value }
+        }).then(r => r.json());
+        if (res.code === 200) await reloadCatalog();
+        else msg.value = res.msg || '操作失败';
+      } catch {
+        msg.value = '切换活动状态失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const createSpu = async () => {
+      if (saving.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch('/api/v1/admin/catalog', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify(newSpu.value)
+        }).then(r => r.json());
+        if (res.code === 201) {
+          newSpu.value = { title: '', series: '丝路幻境第二季', rarity: 'SR', price: 68, totalSupply: 100, releaseState: 'LIVE', empowerment: '' };
+          await Promise.all([reloadCatalog(), reloadOps()]);
+          msg.value = '新藏品已创建';
+        } else {
+          msg.value = res.msg || '创建失败';
+        }
+      } catch {
+        msg.value = '创建藏品失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const resolveReview = async (orderNo, action) => {
+      if (saving.value) return;
+      saving.value = true;
+      msg.value = '';
+      try {
+        const res = await fetch(`/api/v1/admin/orders/${encodeURIComponent(orderNo)}/resolve-review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey.value },
+          body: JSON.stringify({ action, paymentTxId: txInputs.value[orderNo] || '' })
+        }).then(r => r.json());
+        msg.value = res.msg || '处理完成';
+        if (res.code === 200) await reloadOps();
+      } catch {
+        msg.value = '对账处理失败，请重试。';
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    return {
+      adminKey, verified, stats, pools, spus, selectedSpuId, selectedSpu, heldDraft, validHeld,
+      campaigns, claimCodeInput, lastRedeemed, newCampaign, redeemBenefit, createCampaign, toggleCampaign,
+      newSpu, createSpu, opsSummary, reviewOrders, auditLogs, txInputs, reloadOps, resolveReview,
+      saving, msg, totalBp, loadData, saveConfig, syncHeldDraft, toggleRelease, saveHeldStock
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
